@@ -79,6 +79,13 @@ public class MainActivity extends Activity {
           int r = tts.setLanguage(new Locale("ar", "SA"));
           if (r < 0) r = tts.setLanguage(new Locale("ar"));
           tts.setSpeechRate(1.05f);
+          tts.setPitch(0.75f);
+          try {
+            for (android.speech.tts.Voice v : tts.getVoices()) {
+              String n = v.getName().toLowerCase();
+              if (v.getLocale().getLanguage().equals("ar") && (n.contains("ard") || n.contains("male")) && !n.contains("female")) { tts.setVoice(v); break; }
+            }
+          } catch (Exception e) {}
           ttsReady = r >= 0;
         }
       }

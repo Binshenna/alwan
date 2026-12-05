@@ -393,9 +393,16 @@ const VOICE = {
   khalis: 'خلّص بسرعة',
 };
 const clips = {};
-for (const k in VOICE){ const a = new Audio('/sounds/' + k + '.mp3'); a.preload = 'auto'; a.oncanplaythrough = () => clips[k] = a; a.onerror = () => {}; }
+const EXTS = ['m4a','mp3','ogg','wav','aac','opus'];
+function loadClip(k, i=0){
+  if (i >= EXTS.length) return;
+  const a = new Audio('/sounds/' + k + '.' + EXTS[i]); a.preload = 'auto';
+  a.oncanplaythrough = () => { if (!clips[k]) clips[k] = a; };
+  a.onerror = () => loadClip(k, i+1);
+}
+for (const k in VOICE) loadClip(k);
 let lastVoice = 0, arVoice = null;
-function pickVoice(){ try { const vs = speechSynthesis.getVoices(); arVoice = vs.find(v => /^ar[-_]SA/i.test(v.lang)) || vs.find(v => /^ar/i.test(v.lang)) || null; } catch(e){} }
+function pickVoice(){ try { const ar = speechSynthesis.getVoices().filter(v => /^ar/i.test(v.lang)); arVoice = ar.find(v => /male|ard|maged|tarik|hamed|naayf/i.test(v.name) && !/female/i.test(v.name)) || ar.find(v => /SA|AE|KW|QA|BH|OM/i.test(v.lang)) || ar[0] || null; } catch(e){} }
 try { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; } catch(e){}
 function say(key, force){
   if (muted) return;
@@ -408,7 +415,7 @@ function say(key, force){
   try {
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
-    u.lang = 'ar-SA'; if (arVoice) u.voice = arVoice; u.rate = 1.05; u.pitch = 1.05;
+    u.lang = 'ar-SA'; if (arVoice) u.voice = arVoice; u.rate = 1.05; u.pitch = 0.75;
     speechSynthesis.speak(u);
   } catch(e){}
 }
