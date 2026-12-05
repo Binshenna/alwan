@@ -467,7 +467,7 @@ $('hero').innerHTML = [{color:'red',value:'7'},{color:'wild',value:'wild4'},{col
 
 function playable(c){
   if (!state || !state.myTurn) return false;
-  if (state.pendingDraw) return c.value === 'white';
+  if (state.pendingDraw) return c.value === 'white' || c.value === 'wild4' || (c.value === 'draw2' && state.pendingType === 'draw2');
   if (state.drawnId !== null && c.id !== state.drawnId) return false;
   return c.value === 'white' || c.color === 'wild' || c.color === state.color || c.value === state.top.value;
 }
@@ -534,7 +534,7 @@ function render(){
   const colorTxt = s.color ? ' · اللون ' + COLOR_AR[s.color] : '';
   if (!s.started && s.roundResult){ st.textContent = s.champion ? '👑 ' + s.champion + ' بطل المباراة!' : '🏆 ' + (s.winner||'') + ' فاز بالجولة'; st.className = 'status me'; }
   else if (me.out){ st.textContent = 'طلعت برع ❌ — تتفرج' ; st.className = 'status'; }
-  else if (s.myTurn && s.pendingDraw){ st.textContent = 'عليك سحب ' + s.pendingDraw + '! العب البيضاء 🛡️ أو اسحب'; st.className = 'status warn'; }
+  else if (s.myTurn && s.pendingDraw){ st.textContent = 'عليك سحب ' + s.pendingDraw + '! ' + (s.pendingType === 'draw2' ? 'كدّس +2 أو +4' : 'كدّس +4') + ' أو البيضاء 🛡️ أو اسحب'; st.className = 'status warn'; }
   else if (s.myTurn){ st.textContent = (s.drawnId !== null ? 'العب الورقة اللي سحبتها أو مرّر' : 'دورك! 🎯') + colorTxt; st.className = 'status me'; }
   else if (s.pendingDraw){ st.textContent = (cur ? cur.name : '') + ' عليه سحب ' + s.pendingDraw; st.className = 'status'; }
   else { st.textContent = 'دور ' + (cur ? cur.name : '') + colorTxt; st.className = 'status'; }
@@ -759,6 +759,7 @@ $('rulesBody').innerHTML = `
   <p>${cardHTML({color:'green',value:'draw2'})}+2: اللي بعدك يسحب ورقتين</p>
   <p>${cardHTML({color:'wild',value:'wild'})}تغيير اللون: تختار اللون اللي تبيه</p>
   <p>${cardHTML({color:'wild',value:'wild4'})}+4: تختار اللون واللي بعدك يسحب 4</p>
+  <p>🔥 <b>التكديس:</b> إذا أحد لعب عليك +2، تقدر تنزل +2 من أي لون أو +4، واللي بعدك يسحب المجموع (مثلاً 2+2 = 4). وإذا لعب عليك +4، تقدر تنزل +4 بس، وما يصير تنزل +2 على +4.</p>
   <p>${cardHTML({color:'white',value:'white'})}البيضاء: تنزل أي وقت، وتلغي +2 و +4 لو انلعبت عليك</p>
   <p>📣 لما يبقى لك ورقتين، اضغط <b>«ورقة وحدة!»</b> قبل ما تلعب. لو نسيت، أي أحد يقدر يضغط <b>«مسكتك!»</b> وتسحب ورقتين.</p>
   <p>🔢 الرقم 6 تحته خط عشان تفرقه عن 9 — «ستة أبو خط» 😄</p>

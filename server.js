@@ -121,7 +121,12 @@ function drawCards(room, n) {
 }
 
 function canPlay(room, card) {
-  if (room.pendingDraw) return card.value === 'white';
+  // تكديس: على +2 تنزل +2 (أي لون) أو +4 — وعلى +4 تنزل +4 بس — والبيضاء تلغي الكل
+  if (room.pendingDraw) {
+    if (card.value === 'white' || card.value === 'wild4') return true;
+    if (card.value === 'draw2') return room.pendingType === 'draw2';
+    return false;
+  }
   if (card.value === 'white') return true;
   const top = room.discard[room.discard.length - 1];
   if (card.color === 'wild') return true;
@@ -156,7 +161,7 @@ function startRound(room) {
   room.discard = [];
   room.dir = 1;
   room.winner = null; room.roundResult = null;
-  room.drawnId = null; room.pendingDraw = 0; room.unoTarget = null;
+  room.drawnId = null; room.pendingDraw = 0; room.pendingType = null; room.unoTarget = null;
   room.round++;
   for (const p of room.players) { p.hand = []; p.calledUno = false; }
   for (const p of room.order) p.hand = drawCards(room, 7);
@@ -217,7 +222,7 @@ function playCard(room, p, cardId, chosenColor) {
 
   if (card.value === 'white') {
     if (room.pendingDraw) sys(room, '🛡️ ' + p.name + ' لعب الورقة البيضاء وألغى سحب ' + room.pendingDraw);
-    room.pendingDraw = 0;
+    room.pendingDraw = 0; room.pendingType = null;
   } else {
     room.color = card.color === 'wild' ? chosenColor : card.color;
   }
@@ -232,8 +237,13 @@ function playCard(room, p, cardId, chosenColor) {
   switch (card.value) {
     case 'skip': advance(room, 2); break;
     case 'reverse': room.dir *= -1; advance(room, n === 2 ? 2 : 1); break;
-    case 'draw2': room.pendingDraw = 2; advance(room, 1); break;
-    case 'wild4': room.pendingDraw = 4; advance(room, 1); break;
+    case 'draw2': case 'wild4': {
+      const stacked = room.pendingDraw > 0;
+      room.pendingDraw += card.value === 'draw2' ? 2 : 4;
+      room.pendingType = card.value;
+      if (stacked) sys(room, '🔥 ' + p.name + ' كدّس! اللي بعده عليه سحب ' + room.pendingDraw);
+      advance(room, 1); break;
+    }
     default: advance(room, 1);
   }
   return null;
@@ -242,7 +252,7 @@ function playCard(room, p, cardId, chosenColor) {
 function takePenalty(room, p) {
   const n = room.pendingDraw;
   p.hand.push(...drawCards(room, n));
-  room.pendingDraw = 0;
+  room.pendingDraw = 0; room.pendingType = null;
   event(room, { type: 'draw', by: p.id, n });
   sys(room, p.name + ' سحب ' + (n === 2 ? 'ورقتين' : n + ' أوراق'));
   advance(room, 1);
@@ -302,6 +312,12 @@ function botChooseColor(hand) {
 }
 function botMove(room, p) {
   if (room.pendingDraw) {
+    // البوت يكدّس أول (+2 ثم +4)، وإذا ما عنده يلعب البيضاء، وإلا يسحب
+    const stack = p.hand.find(c => c.value === 'draw2' && canPlay(room, c)) || p.hand.find(c => c.value === 'wild4');
+    if (stack) {
+      if (p.hand.length === 2 && Math.random() < 0.85) p.calledUno = true;
+      return playCard(room, p, stack.id, stack.value === 'wild4' ? botChooseColor(p.hand.filter(c => c !== stack)) : undefined);
+    }
     const w = p.hand.find(c => c.value === 'white');
     if (w) return playCard(room, p, w.id);
     return takePenalty(room, p);
@@ -353,7 +369,7 @@ function publicState(room, me) {
     hand: me.hand || [],
     top, color: room.color, dir: room.dir,
     deckCount: room.deck ? room.deck.length : 0,
-    drawnId: room.drawnId, pendingDraw: room.pendingDraw || 0,
+    drawnId: room.drawnId, pendingDraw: room.pendingDraw || 0, pendingType: room.pendingType || null,
     myTurn: room.started && turnP === me,
     timeLeft: turnP ? Math.max(0, limitMs - (Date.now() - room.turnSince)) : 0, turnMs: limitMs,
     unoTarget: room.unoTarget || null, calledUno: !!me.calledUno,
@@ -474,7 +490,7 @@ function removePlayer(room, p, announce) {
     } else {
       if (oi < room.turn) room.turn--;
       room.turn = room.turn % room.order.length;
-      if (wasTurn) { room.drawnId = null; room.pendingDraw = 0; room.turnSince = Date.now(); room.botAt = Date.now() + 1200; }
+      if (wasTurn) { room.drawnId = null; room.pendingDraw = 0; room.pendingType = null; room.turnSince = Date.now(); room.botAt = Date.now() + 1200; }
     }
   } else if (room.matchOn && room.players.filter(x => !x.out).length <= 1) {
     room.matchOn = false;
