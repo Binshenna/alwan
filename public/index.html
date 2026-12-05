@@ -58,6 +58,7 @@ input:focus{border-color:var(--gold)}
 .card.back .face{background:#121a3a}
 .card.back .oval{background:linear-gradient(135deg,var(--red),#c41f28)}
 .card.back .sym{color:var(--gold);font-size:calc(var(--cw)*.22);transform:rotate(-20deg);text-shadow:1px 1px 0 #0008}
+.card.uline .sym,.card.uline .corner{text-decoration:underline;text-decoration-thickness:.09em;text-underline-offset:.08em}
 .card.mini{--cw:22px;--ch:32px;box-shadow:0 1px 3px #0008}
 .card.mini .sym{display:none}
 
@@ -383,6 +384,34 @@ const SFX = {
   click(){ tone(500,.04,'triangle',.08); },
   shuffle(){ for (let i=0;i<7;i++) noise(.06,.15,i*.05,2500); },
 };
+/* ───────── الأصوات المتكلمة ─────────
+   لو حطيت ملف صوت بنفس الاسم في public/sounds/ (مثلاً sitta.mp3) يشتغل بدل صوت الكمبيوتر */
+const VOICE = {
+  walla:  'والله إنك تلعب',
+  sitta:  'ستة أبو خط',
+  yalla:  'ياخي العب',
+  khalis: 'خلّص بسرعة',
+};
+const clips = {};
+for (const k in VOICE){ const a = new Audio('/sounds/' + k + '.mp3'); a.preload = 'auto'; a.oncanplaythrough = () => clips[k] = a; a.onerror = () => {}; }
+let lastVoice = 0, arVoice = null;
+function pickVoice(){ try { const vs = speechSynthesis.getVoices(); arVoice = vs.find(v => /^ar[-_]SA/i.test(v.lang)) || vs.find(v => /^ar/i.test(v.lang)) || null; } catch(e){} }
+try { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; } catch(e){}
+function say(key, force){
+  if (muted) return;
+  const now = Date.now();
+  if (!force && now - lastVoice < 1500) return;
+  lastVoice = now;
+  if (clips[key]){ try { clips[key].currentTime = 0; clips[key].play(); } catch(e){} return; }
+  const text = VOICE[key];
+  if (window.AlwanApp && AlwanApp.speak){ AlwanApp.speak(text); return; }
+  try {
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'ar-SA'; if (arVoice) u.voice = arVoice; u.rate = 1.05; u.pitch = 1.05;
+    speechSynthesis.speak(u);
+  } catch(e){}
+}
 function vibrate(p){ try { if (!muted && navigator.vibrate) navigator.vibrate(p); } catch(e){} }
 function setMute(m){ muted = m; store.set('alwan_muted', m?'1':'0'); ['muteBtn1','muteBtn2'].forEach(id => $(id).textContent = m ? '🔇' : '🔊'); }
 setMute(muted);
@@ -423,6 +452,7 @@ function cardHTML(c, extra=''){
   if (!c) return '';
   if (c.back) return `<div class="card back ${extra}"><div class="face"><div class="oval"></div><div class="sym">ألوان</div></div></div>`;
   const s = SYM[c.value] || c.value, corner = c.value === 'white' ? '🛡' : s;
+  if (c.value === '6') extra += ' uline';
   return `<div class="card ${c.color} ${extra}" data-id="${c.id}"><div class="face"><div class="oval"></div><div class="sym">${s}</div></div><span class="corner tl">${corner}</span><span class="corner br">${corner}</span></div>`;
 }
 $('deck').innerHTML = cardHTML({back:true}).repeat(3) + '<div class="num" id="deckCount"></div>';
@@ -562,14 +592,23 @@ function renderResults(){
 }
 
 /* ───────── المؤقت ───────── */
-let timerRAF = null, timerEnd = 0, timerTotal = 1, lastTick = 0;
+let nagKey = '', nagged = 0, timerRAF = null, timerEnd = 0, timerTotal = 1, lastTick = 0;
 function startTimer(){
   const s = state;
   cancelAnimationFrame(timerRAF);
   if (!s.started){ $('tbar').firstElementChild.style.width = '0'; return; }
   timerEnd = performance.now() + s.timeLeft; timerTotal = s.turnMs;
+  const turnP = s.players.find(p => p.turn);
+  const turnKey = (s.ev ? s.ev.seq : 0) + ':' + (turnP ? turnP.id : '');
+  if (turnKey !== nagKey){ nagKey = turnKey; nagged = 0; }
+  const human = turnP && !turnP.bot && turnP.online;
   const loop = () => {
     const left = Math.max(0, timerEnd - performance.now()), frac = left / timerTotal;
+    const used = timerTotal - left;
+    if (human && state.started){
+      if (nagged === 0 && used > 10000){ nagged = 1; say('yalla', true); }
+      else if (nagged === 1 && used > 18000){ nagged = 2; say('khalis', true); }
+    }
     const ring = document.querySelector('.opp.turn .fg');
     if (ring) ring.style.strokeDashoffset = 157 * (1 - frac);
     const bar = $('tbar');
@@ -613,6 +652,8 @@ function animateEvent(ev, handRects){
       fly(cardHTML(ev.card), from, pileR, 0, 380, t ? t.r : 0).onfinish = function(){ this.effect.target.remove(); topEl.style.visibility = ''; };
     }
     SFX.play();
+    if (ev.card.value === '6') setTimeout(() => say('sitta', true), 250);
+    else if (['wild4','draw2','skip','white'].includes(ev.card.value) && ev.by !== state.you) setTimeout(() => say('walla'), 450);
     if (ev.card.value === 'white') setTimeout(() => banner('🛡️ البيضاء!', 'purple'), 200);
     if (ev.card.value === 'wild4') setTimeout(() => banner('+4'), 200);
     if (ev.card.value === 'draw2') setTimeout(() => banner('+2'), 200);
@@ -715,6 +756,7 @@ $('rulesBody').innerHTML = `
   <p>${cardHTML({color:'wild',value:'wild4'})}+4: تختار اللون واللي بعدك يسحب 4</p>
   <p>${cardHTML({color:'white',value:'white'})}البيضاء: تنزل أي وقت، وتلغي +2 و +4 لو انلعبت عليك</p>
   <p>📣 لما يبقى لك ورقتين، اضغط <b>«ورقة وحدة!»</b> قبل ما تلعب. لو نسيت، أي أحد يقدر يضغط <b>«مسكتك!»</b> وتسحب ورقتين.</p>
+  <p>🔢 الرقم 6 تحته خط عشان تفرقه عن 9 — «ستة أبو خط» 😄</p>
   <p>⏰ كل دور له 25 ثانية، لو خلص الوقت تسحب ورقة ويروح دورك.</p>
   <p>🧮 آخر كل جولة تنحسب عليك الأوراق اللي في يدك: الأرقام بنفس قيمتها، التخطّي والعكس و+2 = 20، تغيير اللون و+4 = 40، البيضاء = 50.</p>
   <p>❌ اللي يوصل 200 أو 400 نقطة يطلع برع، وآخر واحد يبقى هو البطل 👑</p>`;

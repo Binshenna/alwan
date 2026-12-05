@@ -30,7 +30,7 @@ fi
 cat > AndroidManifest.xml <<EOF
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="app.alwan" android:versionCode="2" android:versionName="2.0">
+    package="app.alwan" android:versionCode="3" android:versionName="2.1">
   <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="33" />
   <uses-permission android:name="android.permission.INTERNET" />
   <uses-permission android:name="android.permission.VIBRATE" />
@@ -56,6 +56,8 @@ import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
+import android.speech.tts.TextToSpeech;
+import java.util.Locale;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -64,11 +66,23 @@ import android.webkit.WebViewClient;
 public class MainActivity extends Activity {
   static final String BASE = "$URL";
   WebView web;
+  TextToSpeech tts;
+  boolean ttsReady = false;
 
   @Override protected void onCreate(Bundle saved) {
     super.onCreate(saved);
     getWindow().setStatusBarColor(Color.parseColor("#0d1530"));
     getWindow().setNavigationBarColor(Color.parseColor("#0a1022"));
+    tts = new TextToSpeech(this, new TextToSpeech.OnInitListener() {
+      @Override public void onInit(int status) {
+        if (status == TextToSpeech.SUCCESS) {
+          int r = tts.setLanguage(new Locale("ar", "SA"));
+          if (r < 0) r = tts.setLanguage(new Locale("ar"));
+          tts.setSpeechRate(1.05f);
+          ttsReady = r >= 0;
+        }
+      }
+    });
     web = new WebView(this);
     web.setBackgroundColor(Color.parseColor("#0d1530"));
     WebSettings s = web.getSettings();
@@ -95,6 +109,9 @@ public class MainActivity extends Activity {
   }
 
   class Bridge {
+    @JavascriptInterface public void speak(String text) {
+      if (ttsReady) tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "alwan");
+    }
     @JavascriptInterface public void share(String text) {
       Intent i = new Intent(Intent.ACTION_SEND);
       i.setType("text/plain");
@@ -103,6 +120,7 @@ public class MainActivity extends Activity {
     }
   }
 
+  @Override protected void onDestroy() { if (tts != null) tts.shutdown(); super.onDestroy(); }
   @Override public void onBackPressed() { if (web.canGoBack()) web.goBack(); else super.onBackPressed(); }
   @Override protected void onSaveInstanceState(Bundle out) { super.onSaveInstanceState(out); web.saveState(out); }
 }
