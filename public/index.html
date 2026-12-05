@@ -387,7 +387,6 @@ const SFX = {
 /* ───────── الأصوات المتكلمة ─────────
    لو حطيت ملف صوت بنفس الاسم في public/sounds/ (مثلاً sitta.mp3) يشتغل بدل صوت الكمبيوتر */
 const VOICE = {
-  walla:  'والله إنك تلعب',
   sitta:  'ستة أبو خط',
   yalla:  'ياخي العب',
   khalis: 'خلّص بسرعة',
@@ -660,7 +659,6 @@ function animateEvent(ev, handRects){
     }
     SFX.play();
     if (ev.card.value === '6') setTimeout(() => say('sitta', true), 250);
-    else if (['wild4','draw2','skip','white'].includes(ev.card.value) && ev.by !== state.you) setTimeout(() => say('walla'), 450);
     if (ev.card.value === 'white') setTimeout(() => banner('🛡️ البيضاء!', 'purple'), 200);
     if (ev.card.value === 'wild4') setTimeout(() => banner('+4'), 200);
     if (ev.card.value === 'draw2') setTimeout(() => banner('+2'), 200);
